@@ -92,8 +92,33 @@ def _read_body(response: httpx.Response) -> Any:
 
     Raises :class:`HydraDBClientError` with the server's message on an error
     status. A success that is not JSON raises too, naming what came back: a
-    proxy can answer 200 with an HTML page, and that page is not a result.
+    proxy can answer 200 with an HTML page, and that page is not a result. So
+    does any 3xx.
     """
+    # httpx does not follow redirects, so a moved endpoint, a login portal or a
+    # proxy in front of the API hands the 3xx back as the response. Its body is
+    # often empty and sometimes JSON, either of which used to pass for a
+    # successful empty result: `graph load` counted the batch as loaded and a
+    # query answered "nothing found". Naming the target is what makes it
+    # fixable — the base URL is nearly always the problem.
+    #
+    # Reject every 3xx, not only the ones httpx calls a redirect: a 304 answers
+    # with neither a result nor a Location, and that is as wrong an answer as a
+    # login portal. The status range is the test — `is_redirect` means "3xx"
+    # rather than "has a target" (its docs point at `has_redirect_location` for
+    # that), and its exact semantics are not pinned across httpx>=0.24, which
+    # pyproject allows. A 3xx with no Location has no target to name, so it says
+    # what it is instead.
+    if 300 <= response.status_code < 400:
+        target = response.headers.get("location")
+        if target:
+            detail = f"Unexpected redirect to {target}. Check the base URL (it should be https://, with no redirect)."
+        else:
+            detail = (
+                f"Unexpected 3xx response (HTTP {response.status_code}) with no Location header."
+                " Check the base URL and any proxy in front of the API."
+            )
+        raise HydraDBClientError(response.status_code, detail, request_id_from(response.headers))
     try:
         body = response.json() if response.content else None
     except ValueError:
