@@ -22,6 +22,7 @@ from hydradb_cli.output import console, make_kv_table, print_error, print_json, 
 from hydradb_cli.utils.common import (
     ACL_READ_HELP,
     format_acl,
+    base_url_label,
     mask_api_key,
     read_stdin_safe,
     read_stdin_to_eof,
@@ -428,7 +429,7 @@ def doctor() -> None:
     if cfg.get("sub_tenant_id"):
         pairs.append(("Collection", cfg["sub_tenant_id"]))
     pairs.append(("ACL", format_acl(cfg)))
-    pairs.append(("Base URL", cfg["base_url"]))
+    pairs.append(("Base URL", base_url_label(cfg)))
     if reachable is True:
         pairs.append(("Reachable", "[green]yes[/green]"))
     elif reachable is False:

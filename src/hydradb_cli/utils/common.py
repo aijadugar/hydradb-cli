@@ -11,6 +11,7 @@ from hydradb_cli import __version__, telemetry
 from hydradb_cli.config import (
     DEFAULT_TIMEOUT_SECONDS,
     ENV_ACL,
+    ENV_ALLOW_INSECURE_HTTP,
     ENV_TIMEOUT_SECONDS,
     get_acl,
     get_api_key,
@@ -28,6 +29,19 @@ ACL_READ_HELP = (
     "Restricts results to documents whose access list admits one of them. Defaults to HYDRADB_ACL. "
     "Omit both to search everything the API key can reach. A blank value is an error."
 )
+
+
+def base_url_label(cfg: dict) -> str:
+    """The resolved base URL as ``doctor``, ``config show`` and ``whoami`` show it.
+
+    An escaped http override is called out: the API key travels to that host in
+    cleartext, and a bare ``http://internal`` row looks like any other setting
+    rather than the one the user has to know about.
+    """
+    url = cfg["base_url"]
+    if not cfg.get("base_url_insecure"):
+        return url
+    return f"{url} [yellow](insecure http — {ENV_ALLOW_INSECURE_HTTP} is set)[/yellow]"
 
 
 def mask_api_key(key: str) -> str:
