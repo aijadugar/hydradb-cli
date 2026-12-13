@@ -828,8 +828,11 @@ class TestCorruptConfig:
         assert exc.value.exit_code == 1
         err = capsys.readouterr().err
         # Rich wraps long paths mid-token at the captured width; compare without whitespace.
+        # The prose wraps at spaces, so it needs flattening too: on a runner with a longer
+        # tmp path the break lands inside 'hydradb logout' and the raw text has no match.
+        flat = " ".join(err.split())
         assert str(clean_config) in "".join(err.split())
-        assert problem in " ".join(err.split()) and "hydradb logout" in err
+        assert problem in flat and "hydradb logout" in flat
 
     def test_file_that_is_not_utf8_is_an_error_and_is_kept(self, clean_config, capsys):
         clean_config.parent.mkdir(parents=True, exist_ok=True)
@@ -843,7 +846,7 @@ class TestCorruptConfig:
         clean_config.mkdir(parents=True)  # a directory: exists, but read_text raises OSError
         with pytest.raises(typer.Exit):
             get_api_key()
-        assert "cannot be read" in capsys.readouterr().err
+        assert "cannot be read" in " ".join(capsys.readouterr().err.split())
 
     def test_save_never_overwrites_a_corrupt_file(self, clean_config):
         # `config set` / `login` used to read the corrupt file as {} and write a
