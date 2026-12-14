@@ -948,6 +948,47 @@ class TestUnexpectedResponseGate:
         assert exc.value.status_code == 302
 
     @pytest.mark.parametrize("name", sorted(_HAND_ROLLED_PATHS))
+    def test_a_redirect_reports_a_request_id_carried_only_in_its_body(self, monkeypatch, name):
+        # `x-request-id` is not the only place a correlation id lives: the API
+        # puts the same one in `meta.request_id`, and a 3xx that carries it there
+        # and nowhere else is exactly the case where support has nothing to
+        # search on. Reading the body is not honouring it — the redirect is still
+        # the error, whatever the body says.
+        self._serve(
+            monkeypatch,
+            name,
+            httpx.Response(
+                302,
+                json={"success": False, "meta": {"request_id": "req-in-body"}},
+                headers={"Location": "https://elsewhere.example/login"},
+            ),
+        )
+        with pytest.raises(HydraDBClientError) as exc:
+            _HAND_ROLLED_PATHS[name]["call"](self._wrapper())
+        assert exc.value.status_code == 302
+        assert exc.value.request_id == "req-in-body"
+
+    @pytest.mark.parametrize("name", sorted(_HAND_ROLLED_PATHS))
+    def test_a_redirect_with_an_html_body_is_rejected_as_a_redirect(self, monkeypatch, name):
+        # Looking for a request id in the body must not make a body that is not
+        # JSON fatal in its own right, nor turn the error into something other
+        # than the redirect: a login portal answers with a page.
+        self._serve(
+            monkeypatch,
+            name,
+            httpx.Response(
+                302,
+                text="<html>sign in</html>",
+                headers={"Location": "https://elsewhere.example/login", "content-type": "text/html"},
+            ),
+        )
+        with pytest.raises(HydraDBClientError) as exc:
+            _HAND_ROLLED_PATHS[name]["call"](self._wrapper())
+        assert exc.value.status_code == 302
+        assert "elsewhere.example" in exc.value.detail
+        assert exc.value.request_id is None
+
+    @pytest.mark.parametrize("name", sorted(_HAND_ROLLED_PATHS))
     def test_a_3xx_without_a_location_is_an_error(self, monkeypatch, name):
         # A 304 is a 3xx but not a redirect: there is no target to name, so the
         # message must say what came back rather than claim a redirect to one.
