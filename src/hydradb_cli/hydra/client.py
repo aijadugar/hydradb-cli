@@ -22,7 +22,7 @@ import json
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from hydra_db import HydraDB as _SdkHydraDB
@@ -104,6 +104,34 @@ def _json_body_or_none(response: httpx.Response) -> Any:
         return None
 
 
+def _redirect_origin(location: str | None) -> str | None:
+    """The scheme and host of a redirect's ``Location``, or ``None`` when it names no host.
+
+    The origin is the only part of a ``Location`` that is safe to report, and it
+    is reported because the host is what makes a redirect fixable: the base URL
+    is nearly always the problem. Everything else is dropped rather than echoed.
+    ``Location`` is written by whatever answered — a proxy, a login portal — and
+    its userinfo, path, query and fragment can carry a token or a session id
+    into a terminal, a CI log or a pasted bug report (CWE-209). A relative
+    ``/login`` names no host of its own, so there is nothing to report.
+
+    ``None`` covers every form this reader will not vouch for: a missing header,
+    a relative target, and a ``Location`` it cannot parse (an invalid port or a
+    malformed IPv6 literal), which must not become an error of its own.
+    """
+    if not location:
+        return None
+    try:
+        parts = urlsplit(location)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return None
+    if not host:
+        return None
+    origin = f"{parts.scheme}://{host}" if parts.scheme else host
+    return f"{origin}:{port}" if port else origin
+
+
 def _read_body(response: httpx.Response) -> Any:
     """The parsed JSON body of a request the wrapper sends itself.
 
@@ -117,7 +145,8 @@ def _read_body(response: httpx.Response) -> Any:
     # often empty and sometimes JSON, either of which used to pass for a
     # successful empty result: `graph load` counted the batch as loaded and a
     # query answered "nothing found". Naming the target is what makes it
-    # fixable — the base URL is nearly always the problem.
+    # fixable — the base URL is nearly always the problem — but only its origin
+    # is named, never the whole `Location` (:func:`_redirect_origin`).
     #
     # Reject every 3xx, not only the ones httpx calls a redirect: a 304 answers
     # with neither a result nor a Location, and that is as wrong an answer as a
@@ -127,9 +156,18 @@ def _read_body(response: httpx.Response) -> Any:
     # pyproject allows. A 3xx with no Location has no target to name, so it says
     # what it is instead.
     if 300 <= response.status_code < 400:
-        target = response.headers.get("location")
-        if target:
-            detail = f"Unexpected redirect to {target}. Check the base URL (it should be https://, with no redirect)."
+        location = response.headers.get("location")
+        origin = _redirect_origin(location)
+        if origin:
+            detail = f"Unexpected redirect to {origin}. Check the base URL (it should be https://, with no redirect)."
+        elif location:
+            # A `Location` that names no host this reader will vouch for — a
+            # relative `/login`, or one it cannot parse. It is still a redirect,
+            # so "no Location header" would be a lie about what came back.
+            detail = (
+                f"Unexpected redirect (HTTP {response.status_code}) to a location without a host."
+                " Check the base URL and any proxy in front of the API."
+            )
         else:
             detail = (
                 f"Unexpected 3xx response (HTTP {response.status_code}) with no Location header."
