@@ -17,7 +17,15 @@ from hydra_db.errors.not_found_error import NotFoundError
 from hydra_db.types.handler_error_response import HandlerErrorResponse
 
 from hydradb_cli.hydra import HydraDB, HydraDBClientError
-from hydradb_cli.hydra.client import _bool_str, _Connectors, _is_envelope, _Resource, _split_body, _unwrap
+from hydradb_cli.hydra.client import (
+    _bool_str,
+    _Connectors,
+    _is_envelope,
+    _redirect_origin,
+    _Resource,
+    _split_body,
+    _unwrap,
+)
 
 
 def _multipart_fields(request: httpx.Request) -> dict:
@@ -1002,6 +1010,51 @@ class TestUnexpectedResponseGate:
         assert exc.value.request_id == "req-2"
 
     @pytest.mark.parametrize("name", sorted(_HAND_ROLLED_PATHS))
+    def test_a_redirect_is_named_by_its_host_alone(self, monkeypatch, name):
+        # The detail reaches a terminal, a CI log, a `--json` payload and pasted
+        # bug reports, so a `Location` that carries credentials or a token must
+        # not be echoed whole. The host is the part that makes the redirect
+        # fixable, so it is the part that stays.
+        self._serve(
+            monkeypatch,
+            name,
+            httpx.Response(
+                302,
+                headers={"Location": "https://user:secret@elsewhere.example:8443/login?token=abc#frag"},
+            ),
+        )
+        with pytest.raises(HydraDBClientError) as exc:
+            _HAND_ROLLED_PATHS[name]["call"](self._wrapper())
+        assert exc.value.status_code == 302
+        assert "https://elsewhere.example:8443." in exc.value.detail
+        for secret in ("user", "secret", "abc", "frag", "/login", "token"):
+            assert secret not in exc.value.detail
+
+    @pytest.mark.parametrize("name", sorted(_HAND_ROLLED_PATHS))
+    def test_a_redirect_to_a_location_without_a_host_says_so(self, monkeypatch, name):
+        # A same-host redirect names no host of its own, so there is nothing safe
+        # to quote from it. The message still has to be true about what came
+        # back: a `Location` was there, it just had no host to name.
+        self._serve(monkeypatch, name, httpx.Response(302, headers={"Location": "/login?next=/graph/load"}))
+        with pytest.raises(HydraDBClientError) as exc:
+            _HAND_ROLLED_PATHS[name]["call"](self._wrapper())
+        assert exc.value.status_code == 302
+        assert "without a host" in exc.value.detail
+        assert "no Location header" not in exc.value.detail
+        assert "/login" not in exc.value.detail
+        assert "next=" not in exc.value.detail
+
+    @pytest.mark.parametrize("name", sorted(_HAND_ROLLED_PATHS))
+    def test_an_unparseable_location_is_not_an_error_of_its_own(self, monkeypatch, name):
+        # A port that is not a number is the server's problem, not one to raise
+        # a ValueError about halfway through building an error message.
+        self._serve(monkeypatch, name, httpx.Response(302, headers={"Location": "https://elsewhere.example:nope/"}))
+        with pytest.raises(HydraDBClientError) as exc:
+            _HAND_ROLLED_PATHS[name]["call"](self._wrapper())
+        assert exc.value.status_code == 302
+        assert "without a host" in exc.value.detail
+
+    @pytest.mark.parametrize("name", sorted(_HAND_ROLLED_PATHS))
     def test_a_non_json_success_is_an_error(self, monkeypatch, name):
         self._serve(
             monkeypatch,
@@ -1024,6 +1077,38 @@ class TestUnexpectedResponseGate:
         # A 204 delete and a graph write with no RETURN are successes.
         self._serve(monkeypatch, name, httpx.Response(204))
         assert _HAND_ROLLED_PATHS[name]["call"](self._wrapper()) == _HAND_ROLLED_PATHS[name]["empty"]
+
+
+class TestRedirectOrigin:
+    """Only the origin of a redirect's `Location` is reported, never the rest.
+
+    The helper is the single place that decides what a `Location` may put into an
+    error message, so the cases it must refuse are pinned here rather than only
+    through the response gate.
+    """
+
+    @pytest.mark.parametrize(
+        ("location", "expected"),
+        [
+            ("https://elsewhere.example/login", "https://elsewhere.example"),
+            # A port is part of the origin, and it survives the same way.
+            ("https://elsewhere.example:8443/login?token=abc#frag", "https://elsewhere.example:8443"),
+            # Userinfo is a credential, so it never reaches the message.
+            ("http://user:pw@elsewhere.example/login", "http://elsewhere.example"),
+            # Protocol-relative: a host, but no scheme of its own.
+            ("//elsewhere.example/login", "elsewhere.example"),
+            # No host to name — nothing to report.
+            ("/login", None),
+            ("login.html", None),
+            ("", None),
+            (None, None),
+            # Unparseable: an invalid port, and a malformed IPv6 literal.
+            ("https://elsewhere.example:notaport/login", None),
+            ("http://[not-ipv6/login", None),
+        ],
+    )
+    def test_it_keeps_the_origin_and_drops_everything_else(self, location, expected):
+        assert _redirect_origin(location) == expected
 
 
 class TestFeedback:
