@@ -87,6 +87,23 @@ def _unwrap_payload(body: Any) -> Any:
     return body if body is not None else {}
 
 
+def _json_body_or_none(response: httpx.Response) -> Any:
+    """The response's parsed JSON body, or ``None`` when there is nothing to parse.
+
+    A best-effort read, for a caller that only wants what a body may *carry* on a
+    response it is rejecting anyway — the request id in ``meta``. An empty body
+    and a non-JSON one (a login portal's HTML page) are both ``None`` here rather
+    than an error. :func:`_read_body` is the strict reader, and it is the one that
+    decides what a body means.
+    """
+    if not response.content:
+        return None
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
 def _read_body(response: httpx.Response) -> Any:
     """The parsed JSON body of a request the wrapper sends itself.
 
@@ -118,7 +135,14 @@ def _read_body(response: httpx.Response) -> Any:
                 f"Unexpected 3xx response (HTTP {response.status_code}) with no Location header."
                 " Check the base URL and any proxy in front of the API."
             )
-        raise HydraDBClientError(response.status_code, detail, request_id_from(response.headers))
+        # Read the body for the request id only. `x-request-id` is not the only
+        # place the API puts it: a JSON body carries the same id in
+        # `meta.request_id`, and rejecting the redirect before looking leaves
+        # support with nothing to search on. Reading it is not honouring it — the
+        # body never becomes a result on this path.
+        raise HydraDBClientError(
+            response.status_code, detail, request_id_from(response.headers, _json_body_or_none(response))
+        )
     try:
         body = response.json() if response.content else None
     except ValueError:
