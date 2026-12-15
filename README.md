@@ -2,6 +2,16 @@
 
 Command-line interface for [HydraDB](https://hydradb.com) — manage memories, recall knowledge, and run ingestion directly from the terminal.
 
+## Set up with a coding agent
+
+The fastest way to set up HydraDB, with no account or API key first. Tell Claude Code, Codex, Cursor or another coding agent:
+
+```text
+Set up HydraDB in this project by following https://docs.hydradb.com/get-started/prompt.md
+```
+
+Or run the setup tool yourself with `npx -y @hydradb/setup@latest login`, then `npx -y @hydradb/setup@latest init --agent claude-code` (or `codex`, `cursor`, `vscode`, `gemini`, `generic`). It signs you up or in through the browser, creates a database and a key for the project, and connects your agent. The setup tool (`@hydradb/setup`) is separate from this CLI (`hydradb`), which is for working with your data from the terminal.
+
 ---
 
 ## Table of Contents
