@@ -1693,13 +1693,33 @@ class TestDeleteRequiresConfirmation:
 class TestDatabaseDeleteRequiresConfirmation:
     """A 2xx is not a deletion: the SDK can hand back an empty data payload."""
 
-    @pytest.mark.parametrize("answer", [{}, {"success": False}, {"error": "database is locked"}])
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            {},
+            {"success": False},
+            {"error": "database is locked"},
+            {"message": "accepted"},
+            {"status": "not_scheduled"},
+            {"status": "unscheduled"},
+        ],
+    )
     def test_an_answer_without_a_confirmation_exits_1(self, answer):
         _auth()
         with _patch_wrapper(_wrapper(**{"databases.delete": answer})):
             result = runner.invoke(app, ["database", "delete", "db1", "--yes"], env=_WIDE)
         assert result.exit_code == 1
         assert "did not confirm" in result.stderr
+        assert "deleted" not in result.stdout.lower()
+
+    def test_pending_status_with_success_and_message_is_not_reported_as_deleted(self):
+        _auth()
+        answer = {"success": True, "status": "pending", "message": "accepted"}
+        with _patch_wrapper(_wrapper(**{"databases.delete": answer})):
+            result = runner.invoke(app, ["database", "delete", "db1", "--yes"], env=_WIDE)
+        assert result.exit_code == 1
+        assert "did not confirm" in result.stderr
+        assert "pending" in result.stderr
         assert "deleted" not in result.stdout.lower()
 
     def test_the_recorded_scheduled_answer_is_reported_as_scheduled(self):
@@ -1718,9 +1738,25 @@ class TestDatabaseDeleteRequiresConfirmation:
         assert "scheduled" in result.stdout
         assert "did not confirm" not in result.stderr
 
-    def test_json_mode_keeps_an_unconfirmed_answer_off_stdout(self):
+    def test_explicit_success_without_a_status_confirms_deletion(self):
         _auth()
-        with _patch_wrapper(_wrapper(**{"databases.delete": {"success": False}})):
+        with _patch_wrapper(_wrapper(**{"databases.delete": {"success": True}})):
+            result = runner.invoke(app, ["database", "delete", "db1", "--yes"], env=_WIDE)
+        assert result.exit_code == 0, result.output
+        assert "Database db1 deleted." in result.stdout
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            {"success": False},
+            {"message": "accepted"},
+            {"success": True, "status": "pending", "message": "accepted"},
+            {"status": "not_scheduled"},
+        ],
+    )
+    def test_json_mode_keeps_an_unconfirmed_answer_off_stdout(self, answer):
+        _auth()
+        with _patch_wrapper(_wrapper(**{"databases.delete": answer})):
             result = runner.invoke(app, ["-o", "json", "database", "delete", "db1", "--yes"])
         assert result.exit_code == 1
         assert result.stdout == ""

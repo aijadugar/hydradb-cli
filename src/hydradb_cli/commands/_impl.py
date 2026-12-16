@@ -1549,13 +1549,26 @@ def do_database_delete(database: str) -> None:
             "Nothing is confirmed deleted; check with `hydradb database list`."
         )
 
+    status = result.get("status")
+    normalized_status = status.strip().lower() if isinstance(status, str) else ""
+    scheduled = normalized_status == "deletion_scheduled"
+    completed = normalized_status in {"deleted", "dropped", "done", "completed"}
+    if normalized_status and not (scheduled or completed):
+        print_error(
+            f"HydraDB did not confirm the delete of database '{database}' "
+            f"(status: {status}); check with `hydradb database list`."
+        )
+    if not scheduled and not completed and result.get("success") is not True:
+        print_error(
+            f"HydraDB did not confirm the delete of database '{database}'. "
+            "Nothing is confirmed deleted; check with `hydradb database list`."
+        )
+
     def fmt(r: dict):
-        status = str(r.get("status") or "")
         # Deletion is asynchronous: the API schedules the cleanup and answers
         # before it runs (202, status "deletion_scheduled"). Say that rather
         # than claiming a completion we cannot observe, the way the collection
         # delete does.
-        scheduled = "scheduled" in status.lower()
         headline = (
             f"Database [bold]{escape(database)}[/bold] scheduled for deletion."
             if scheduled
@@ -1564,8 +1577,6 @@ def do_database_delete(database: str) -> None:
         lines = [f"[green]✓[/green] {headline}"]
         if r.get("message"):
             lines.append(f"[dim]{escape(str(r['message']))}[/dim]")
-        elif status and not scheduled and status.lower() not in ("deleted", "dropped"):
-            lines.append(f"[dim]status: {escape(status)}[/dim]")
         if scheduled:
             lines.append("[dim]Cleanup runs in the background.[/dim]")
         return "\n".join(lines)
