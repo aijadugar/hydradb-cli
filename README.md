@@ -49,7 +49,7 @@ Or run the setup tool yourself with `npx -y @hydradb/setup@latest init --agent c
 |-------------|---------|
 | **Python**  | 3.10 or higher |
 | **pipx** (recommended) | Optional. The curl installer uses it when it is on your `PATH` |
-| **HydraDB API Key** | Obtain from your HydraDB dashboard |
+| **HydraDB API Key** | From the [HydraDB dashboard](https://dashboard.hydradb.com/keys), or [without an account](#no-account-yet) |
 | **Database** | Required for most API operations |
 | **Network access** | Must be able to reach `https://api.hydradb.com` (or your custom base URL) |
 
@@ -203,6 +203,19 @@ The CLI keeps its config and API key in `~/.hydradb/`. The uninstall does not re
 ---
 
 ## Authentication
+
+### No account yet?
+
+Run this in your project's folder:
+
+```bash
+npx -y @hydradb/setup@latest init -y --agent generic --claimable
+```
+
+It creates a claimable database and writes `HYDRADB_API_KEY` and `HYDRADB_DATABASE` to the project's env file. Use
+those two values below. Claim the database later to keep it.
+
+### With a key
 
 Before using any data commands you need to provide your API key and database. There are two ways to do this:
 
