@@ -1,6 +1,16 @@
 # HydraDB CLI
 
-Command-line interface for [HydraDB](https://hydradb.com) — manage memories, recall knowledge, and run ingestion directly from the terminal.
+Command-line interface for [HydraDB](https://hydradb.com?utm_source=github&utm_medium=readme&utm_campaign=hydradb-cli) — manage memories, recall knowledge, and run ingestion directly from the terminal.
+
+## Set up with a coding agent
+
+The fastest way to set up HydraDB, with no account or API key first. Tell Claude Code, Codex, Cursor or another coding agent:
+
+```text
+Set up HydraDB in this project by following https://docs.hydradb.com/get-started/prompt.md
+```
+
+Or run the setup tool yourself with `npx -y @hydradb/setup@latest init --agent claude-code` (or `codex`, `cursor`, `vscode`, `gemini`, `generic`). It creates a database and a key for the project, and connects your agent. Sign in to your HydraDB account, or start without one on a claimable database and claim it later to keep it. The setup tool (`@hydradb/setup`) is separate from this CLI (`hydradb`), which is for working with your data from the terminal.
 
 ---
 
@@ -39,7 +49,7 @@ Command-line interface for [HydraDB](https://hydradb.com) — manage memories, r
 |-------------|---------|
 | **Python**  | 3.10 or higher |
 | **pipx** (recommended) | Optional. The curl installer uses it when it is on your `PATH` |
-| **HydraDB API Key** | Obtain from your HydraDB dashboard |
+| **HydraDB API Key** | From the [HydraDB dashboard](https://dashboard.hydradb.com/keys), or [without an account](#no-account-yet) |
 | **Database** | Required for most API operations |
 | **Network access** | Must be able to reach `https://api.hydradb.com` (or your custom base URL) |
 
@@ -120,10 +130,10 @@ On Debian and Ubuntu, `~/.profile` adds `~/.local/bin` when it exists, so a new 
 
 #### Install a specific version
 
-Set the variable for `bash`, not for `curl`. A leading `v` is accepted (`0.2.0` or `v0.2.0`):
+Set the variable for `bash`, not for `curl`. A leading `v` is accepted (`0.2.5` or `v0.2.5`):
 
 ```bash
-curl -fsSL https://cli.hydradb.com/install | HYDRADB_CLI_VERSION=0.2.0 bash
+curl -fsSL https://cli.hydradb.com/install | HYDRADB_CLI_VERSION=0.2.5 bash
 ```
 
 Force reinstall:
@@ -135,8 +145,10 @@ curl -fsSL https://cli.hydradb.com/install | HYDRADB_CLI_FORCE=1 bash
 ### From a GitHub release
 
 ```bash
-pipx install https://github.com/hydra-db/hydradb-cli/releases/download/v0.2.0/hydradb_cli-0.2.0-py3-none-any.whl
+pipx install https://github.com/hydra-db/hydradb-cli/releases/download/v0.2.5/hydradb_cli-0.2.5-py3-none-any.whl
 ```
+
+This is the latest release, 0.2.5. For a newer one, see [Releases](https://github.com/hydra-db/hydradb-cli/releases/latest).
 
 > **Note:** PyPI releases are paused. `pip install hydradb-cli` still resolves the older `0.1.0`, so use
 > the curl installer or the release wheel above to get the current version.
@@ -159,7 +171,7 @@ pip install -e ".[dev]"
 
 ```bash
 hydradb --version
-# /// hydradb-cli 0.2.0
+# /// hydradb-cli 0.2.5
 ```
 
 If your shell cannot find `hydradb`, see [Linux `PATH`](#linux-path) or [macOS](#macos).
@@ -191,6 +203,19 @@ The CLI keeps its config and API key in `~/.hydradb/`. The uninstall does not re
 ---
 
 ## Authentication
+
+### No account yet?
+
+Run this in your project's folder:
+
+```bash
+npx -y @hydradb/setup@latest init -y --agent generic --claimable
+```
+
+It creates a claimable database and writes `HYDRADB_API_KEY` and `HYDRADB_DATABASE` to the project's env file. Use
+those two values below. Claim the database later to keep it.
+
+### With a key
 
 Before using any data commands you need to provide your API key and database. There are two ways to do this:
 
@@ -470,9 +495,10 @@ hydradb --output json subgraph source_abc123 | jq '.sources[].source_id'
 hydradb verify source_abc123
 ```
 
-Without `--kind`, the API returns knowledge sources only. To list memories, pass
-`--kind memory`. In `--output json`, knowledge sources are in `sources` and memories are in
-`user_memories`.
+Without `--kind` (or with `--kind all`), `list` returns knowledge sources and memories
+together. `--kind memory` returns only memories, and `--kind knowledge` returns only knowledge
+sources. In `--output json`, the items are in `sources`, and each item's `type` tells its kind
+(`memory`, `document`, ...). With `--kind memory`, the memories are in `user_memories`.
 
 ---
 
@@ -521,7 +547,7 @@ hydradb database delete old-database --yes
 
 ### graph (Cypher / BYOG)
 
-**Cypher** over graph collections you own end to end — HydraDB's graph database offering ([docs](https://docs.hydradb.com/essentials/v2/graph-collections-byog)).
+**Cypher** over graph collections you own end to end — HydraDB's graph database offering ([docs](https://docs.hydradb.com/essentials/v2/bring-your-own-graph?utm_source=github&utm_medium=readme&utm_campaign=hydradb-cli)).
 
 This is a **separate store** from memories and knowledge, and nothing crosses between them: `hydradb query` cannot see graph data, and `hydradb graph query` cannot see memories. Each collection is an independent graph; a query sees exactly one and never another's data.
 
@@ -625,7 +651,7 @@ are truncated server-side — paginate with `ORDER BY ... SKIP $offset LIMIT $li
 
 ### connectors
 
-Managed integrations that sync external sources — Slack, GitHub, Notion, Jira, Google Drive, Gmail, HubSpot and [many more](https://docs.hydradb.com/essentials/v2/connectors) — into a HydraDB database. Once synced, the data is reachable through the ordinary `hydradb query`.
+Managed integrations that sync external sources — Slack, GitHub, Notion, Jira, Google Drive, Gmail, HubSpot and [many more](https://docs.hydradb.com/essentials/v2/connectors?utm_source=github&utm_medium=readme&utm_campaign=hydradb-cli) — into a HydraDB database. Once synced, the data is reachable through the ordinary `hydradb query`.
 
 The lifecycle is **create → discover → configure → sync**.
 
@@ -782,9 +808,11 @@ Release builds send a few anonymous usage events to HydraDB's PostHog project, f
 
 | Event | When |
 |-------|------|
-| `cli_installed` | The first run on a machine. It also prints a one-time notice to stderr. |
+| `cli_installed` | A new install. It is never sent on the first run: it goes with the first later command that is not `--version` or `--help`. |
 | `cli_logged_in` | `hydradb login` saved credentials, and whether the key was checked against the API. |
 | `cli_command_failed` | A command failed: the command name (for example `database create`) and an error class such as `usage_error`, `missing_api_key`, `network_error`, `api_error` with its HTTP status, or the exception type of a crash. |
+
+The first run on a machine prints a one-time notice to stderr and sends nothing. So you see the notice, and how to turn telemetry off, before any event is sent. `hydradb --version` and `--help` never send events, and the installer's own `--version` check runs with telemetry off.
 
 Every event carries a random install id kept in `~/.hydradb/telemetry.json`, the CLI and Python versions, the OS, whether it ran in CI, and the workspace id when the API has named it for your key. Events never contain arguments, content, error messages, API keys or emails. A source or editable install sends nothing, and neither does a CLI pointed at a customer-hosted HydraDB.
 
@@ -814,7 +842,7 @@ make test        # runs all tests
 
 ## Documentation
 
-Full documentation is available at [docs.hydradb.com/plugins/cli](https://docs.hydradb.com/plugins/cli).
+Full documentation is available at [docs.hydradb.com/plugins/cli](https://docs.hydradb.com/plugins/cli?utm_source=github&utm_medium=readme&utm_campaign=hydradb-cli).
 
 ---
 
