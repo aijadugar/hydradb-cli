@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 from typer.testing import CliRunner
 
@@ -931,7 +932,6 @@ def test_load_reads_the_file_as_utf8_not_the_locale_encoding(tmp_path):
 
     w = _wrapper()
     with _patch(w):
-
         result = runner.invoke(
             app,
             ["graph", "load", str(path), "--label", "Person", "--key", "ext_id"],

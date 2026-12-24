@@ -21,8 +21,8 @@ from hydradb_cli.config import get_full_config
 from hydradb_cli.output import console, make_kv_table, print_error, print_json, spinner
 from hydradb_cli.utils.common import (
     ACL_READ_HELP,
-    format_acl,
     base_url_label,
+    format_acl,
     mask_api_key,
     read_stdin_safe,
     read_stdin_to_eof,
