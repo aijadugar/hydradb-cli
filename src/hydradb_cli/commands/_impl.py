@@ -63,6 +63,14 @@ VALID_RATINGS = {"positive", "negative", "neutral"}
 # "agnet" is worth catching before it costs one.
 VALID_SOURCES = {"user", "agent"}
 VALID_FETCH_MODES = {"content", "url", "both"}
+# The exact status the API answers a database delete with while the cleanup
+# runs in the background. Matched exactly: a substring match would read
+# `not_scheduled` or `unscheduled` as scheduled.
+_SCHEDULED_DELETE_STATUS = "deletion_scheduled"
+# Explicit terminal deletion statuses. Together with a bare `success: true`,
+# these are the only answers reported as a completed deletion; any other status
+# is surfaced and exits 1.
+_COMPLETED_DELETE_STATUSES = frozenset({"deleted", "dropped", "done", "completed"})
 
 _STATUS_LABELS = {
     "queued": "queued",
@@ -1274,13 +1282,25 @@ def do_delete(
     # The API also answers success:true when only SOME ids matched. The truth is
     # per id in `results`, so count from there, not from the ids that were sent.
     per_id = [r for r in (result.get("results") or []) if isinstance(r, dict) and r.get("id")]
+    count = result.get("deleted_count")
+    if count is not None:
+        # Python's bool is an int, so `deleted_count: true` would count as one
+        # deletion and `false` as zero. A count outside 0..len(clean_ids) is
+        # impossible too: the API cannot have deleted more ids than were sent.
+        valid_count = isinstance(count, int) and not isinstance(count, bool) and 0 <= count <= len(clean_ids)
+        if not valid_count:
+            print_error(
+                f"HydraDB did not confirm the delete: the API's deleted_count ({count!r}) is not a valid "
+                f"count of the {len(clean_ids)} id(s) sent. Nothing is confirmed deleted; "
+                "check with `hydradb list`.",
+                request_id=request_id,
+            )
     if per_id:
         missed = [r["id"] for r in per_id if r.get("deleted") is not True]
         deleted = len(per_id) - len(missed)
     else:
         missed = []
-        count = result.get("deleted_count")
-        deleted = count if isinstance(count, int) else None
+        deleted = count
 
     if deleted is None:
         # `success: true` is the API's whole answer: confirm it, but do not
@@ -1555,13 +1575,31 @@ def do_database_delete(database: str) -> None:
             "Nothing is confirmed deleted; check with `hydradb database list`."
         )
 
+    status = result.get("status")
+    # Deletion is asynchronous: the API schedules the cleanup and answers
+    # before it runs (202, status "deletion_scheduled"). Say that rather than
+    # claiming a completion we cannot observe, the way the collection delete
+    # does. The match is exact so `not_scheduled` or `unscheduled` cannot read
+    # as scheduled.
+    scheduled = isinstance(status, str) and status == _SCHEDULED_DELETE_STATUS
+    if scheduled:
+        completed = False
+    elif isinstance(status, str) and status in _COMPLETED_DELETE_STATUSES:
+        completed = True
+    elif status is None or status == "":
+        completed = result.get("success") is True
+    else:
+        # A status that we do not recognise is never folded into success:
+        # `{"success": true, "status": "pending"}` is unfinished, not deleted.
+        completed = False
+    if not scheduled and not completed:
+        detail = f" (status: {status})" if status not in (None, "") else ""
+        print_error(
+            f"HydraDB did not confirm the delete of database '{database}'{detail}. "
+            "Nothing is confirmed deleted; check with `hydradb database list`."
+        )
+
     def fmt(r: dict):
-        status = str(r.get("status") or "")
-        # Deletion is asynchronous: the API schedules the cleanup and answers
-        # before it runs (202, status "deletion_scheduled"). Say that rather
-        # than claiming a completion we cannot observe, the way the collection
-        # delete does.
-        scheduled = "scheduled" in status.lower()
         headline = (
             f"Database [bold]{escape(database)}[/bold] scheduled for deletion."
             if scheduled
@@ -1570,8 +1608,6 @@ def do_database_delete(database: str) -> None:
         lines = [f"[green]✓[/green] {headline}"]
         if r.get("message"):
             lines.append(f"[dim]{escape(str(r['message']))}[/dim]")
-        elif status and not scheduled and status.lower() not in ("deleted", "dropped"):
-            lines.append(f"[dim]status: {escape(status)}[/dim]")
         if scheduled:
             lines.append("[dim]Cleanup runs in the background.[/dim]")
         return "\n".join(lines)
