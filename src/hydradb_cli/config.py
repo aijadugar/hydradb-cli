@@ -15,9 +15,9 @@ import os
 import re
 import sys
 import tempfile
-from urllib.parse import urlsplit
 from pathlib import Path
 from typing import NoReturn
+from urllib.parse import urlsplit
 
 from hydradb_cli.output import print_error
 
@@ -189,7 +189,7 @@ def validate_base_url(url: str, source: str) -> str:
             f"Invalid base URL from {source}: port must be a valid integer between 0 and 65535.",
             error_class="invalid_base_url",
         )
-        raise AssertionError("print_error exits")
+        raise AssertionError("print_error exits") from None
 
     # Host must be present
     if not parsed.hostname:
