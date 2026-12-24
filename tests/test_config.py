@@ -1,6 +1,7 @@
 """Tests for hydradb_cli.config module."""
 
 import json
+import locale
 import os
 import sys
 
@@ -897,6 +898,39 @@ class TestCorruptConfig:
         clear_config()
         assert not clean_config.exists()
         assert get_api_key() is None
+
+
+class TestConfigFileEncoding:
+    """The config file is read as UTF-8 whatever the machine's locale is.
+
+    ``read_text()`` without an encoding follows ``locale.getpreferredencoding``
+    (cp1252 on a default Windows box), so a non-ASCII value the CLI itself
+    saved comes back mangled — or is refused as undecodable — even though
+    ``_write_config_file`` wrote valid UTF-8. Pinning the preferred encoding
+    makes the tests fail on the old default in *any* locale, including a
+    UTF-8 machine where the bug would otherwise stay hidden.
+    """
+
+    def test_non_ascii_values_are_read_as_utf8(self, clean_config, monkeypatch):
+        monkeypatch.setattr(locale, "getpreferredencoding", lambda do_type: "ascii")
+        clean_config.parent.mkdir(parents=True, exist_ok=True)
+        clean_config.write_text('{"api_key": "sk-clé-ünicode", "database": "bäse-db"}', encoding="utf-8")
+        assert get_api_key() == "sk-clé-ünicode"
+        assert get_tenant_id() == "bäse-db"
+
+    def test_non_ascii_values_survive_a_save_read_round_trip(self, clean_config, monkeypatch):
+        monkeypatch.setattr(locale, "getpreferredencoding", lambda do_type: "latin-1")
+        save_config(api_key="sk-clé-ünicode", database="bäse-db")
+        assert get_api_key() == "sk-clé-ünicode"
+        assert get_tenant_id() == "bäse-db"
+
+    def test_invalid_utf8_is_still_an_error(self, clean_config, capsys):
+        """The explicit encoding must not swallow undecodable bytes."""
+        clean_config.parent.mkdir(parents=True, exist_ok=True)
+        clean_config.write_bytes(b'{"api_key": "\x80\x81"}')
+        with pytest.raises(typer.Exit):
+            get_api_key()
+        assert "is not UTF-8 text" in " ".join(capsys.readouterr().err.split())
 
 
 class TestTimeoutSeconds:

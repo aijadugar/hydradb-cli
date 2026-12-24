@@ -132,7 +132,10 @@ def _read_config_file() -> dict:
     if not CONFIG_FILE.exists():
         return {}
     try:
-        data = json.loads(CONFIG_FILE.read_text())
+        # encoding="utf-8" because _write_config_file writes UTF-8: the default
+        # (the machine's locale, e.g. cp1252 on Windows) would mangle a non-ASCII
+        # value the CLI itself saved, or refuse it as undecodable.
+        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         _config_file_error(f"is not valid JSON ({e})")
     except UnicodeError as e:

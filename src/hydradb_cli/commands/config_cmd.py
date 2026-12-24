@@ -114,9 +114,10 @@ def set_value(
 
     save_config(**{key: value})
 
-    display_value = value
-    if key == "api_key" and len(value) > 12:
-        display_value = f"{value[:8]}...{value[-4:]}"
+    # The shared masker, not a command-local one: `mask_api_key` hides short keys
+    # completely and reveals a fixed few characters at each end of longer ones,
+    # so the echo here discloses no more than `config show` does.
+    display_value = mask_api_key(value) if key == "api_key" else value
 
     result = {"success": True, "key": key, "message": f"Set {key} in config."}
     print_result(

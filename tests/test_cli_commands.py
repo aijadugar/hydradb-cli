@@ -18,6 +18,7 @@ import hydradb_cli.config
 import hydradb_cli.output
 from hydradb_cli.config import save_config
 from hydradb_cli.main import app
+from hydradb_cli.utils.common import mask_api_key
 
 runner = CliRunner()
 
@@ -2342,6 +2343,38 @@ class TestAuthAndConfig:
         assert runner.invoke(app, ["config", "set", "sub_tenant_id", "col-b"]).exit_code == 0
         assert hydradb_cli.config.get_collection() == "col-b"
         assert "col-b" in runner.invoke(app, ["config", "show"]).output
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "sk-abc12345",  # short: 11 chars, fully hidden by mask_api_key
+            "sk-medium-key-12345",  # medium: 19 chars, 8 of 19 revealed
+        ],
+        ids=["short", "medium"],
+    )
+    def test_config_set_api_key_echoes_no_more_than_the_shared_mask(self, key):
+        """`config set api_key` must mask with mask_api_key, not a command-local rule.
+
+        Its own len>12 mask revealed 12 of a 13-char key, so short and medium
+        keys came back in the terminal almost whole — more than `config show`
+        shows for the same value.
+        """
+        result = runner.invoke(app, ["config", "set", "api_key", key], env=_WIDE)
+        assert result.exit_code == 0, result.output
+        out = _flat(result.output)
+        assert mask_api_key(key) in out
+        assert key not in out
+        # Masking is display-only: the unmasked key is what gets saved.
+        assert hydradb_cli.config.get_api_key() == key
+
+    def test_config_set_api_key_long_key_shows_prefix_and_suffix(self):
+        """A >=24-char key keeps its first 8 and last 4 characters visible."""
+        key = "sk-live-abcdef1234567890abcd"
+        result = runner.invoke(app, ["config", "set", "api_key", key], env=_WIDE)
+        assert result.exit_code == 0, result.output
+        out = _flat(result.output)
+        assert "sk-live-...abcd" in out
+        assert key not in out
 
     def test_login_database_overrides_stale_deprecated_key(self):
         """A config carrying only the old `tenant_id` must be re-scoped by login."""
