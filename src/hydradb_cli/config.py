@@ -179,12 +179,14 @@ def validate_base_url(url: str, source: str) -> str:
             )
             raise AssertionError("print_error exits")
 
-    # Check port - must be a valid integer
+    # Check port - must be a valid integer in range.
+    # Do not read parsed.port again in the handler: it raises the same
+    # ValueError for a malformed or out-of-range port.
     try:
-        port = parsed.port
+        _ = parsed.port
     except ValueError:
         print_error(
-            f"Invalid base URL from {source}: port must be a valid integer, got '{parsed.port}'",
+            f"Invalid base URL from {source}: port must be a valid integer between 0 and 65535.",
             error_class="invalid_base_url",
         )
         raise AssertionError("print_error exits")
