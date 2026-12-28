@@ -2421,6 +2421,29 @@ class TestAuthAndConfig:
         result = runner.invoke(app, ["login", "--api-key", ""])
         assert result.exit_code != 0
 
+    def test_login_rejects_non_loopback_http_base_url_before_building_client(self):
+        # Regression: an explicit --base-url was passed straight to the client,
+        # bypassing validation and making a readiness request before save_config
+        # rejected it.
+        with patch("hydradb_cli.utils.common.HydraDB") as hydra:
+            result = runner.invoke(
+                app,
+                [
+                    "login",
+                    "--api-key",
+                    "k-abcdef1234567890",
+                    "--database",
+                    "sg-fin",
+                    "--base-url",
+                    "http://api.example.test",
+                ],
+            )
+        assert result.exit_code != 0
+        out = _flat(result.output)
+        assert "Invalid base URL from --base-url" in out
+        assert "http scheme is only allowed for loopback addresses" in out
+        hydra.assert_not_called()
+
     # OSS-189: login must say when an env var overrides the database it saved.
     def _login(self, *args):
         w = _wrapper(**{"databases.readiness": {"infra": {"ready_for_ingestion": True}}})
