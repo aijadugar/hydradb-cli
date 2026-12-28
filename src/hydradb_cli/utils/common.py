@@ -18,6 +18,7 @@ from hydradb_cli.config import (
     get_collection,
     get_database,
     get_graph_collection,
+    validate_base_url,
 )
 from hydradb_cli.hydra import HydraDB, HydraDBClientError, billing_message
 from hydradb_cli.output import print_error, warn_deprecated
@@ -146,9 +147,13 @@ def build_wrapper(
     collection: str | None = None,
 ) -> HydraDB:
     """Construct the SDK wrapper from explicit values (used by ``login``)."""
+    if base_url is not None:
+        base_url = validate_base_url(base_url, "--base-url")
+    else:
+        base_url = get_base_url()
     return HydraDB(
         token=api_key,
-        base_url=base_url or get_base_url(),
+        base_url=base_url,
         database=database,
         collection=collection,
         timeout=get_timeout_seconds(),
