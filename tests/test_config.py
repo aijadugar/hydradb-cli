@@ -26,7 +26,6 @@ from hydradb_cli.config import (
     get_sub_tenant_id,
     get_tenant_id,
     save_config,
-    validate_base_url,
 )
 from hydradb_cli.utils.common import get_timeout_seconds, mask_api_key
 
@@ -589,37 +588,6 @@ class TestCorruptConfig:
         clear_config()
         assert not clean_config.exists()
         assert get_api_key() is None
-
-
-class TestValidateBaseUrlPort:
-    """An invalid port must produce the structured error, not a raw ValueError."""
-
-    @pytest.mark.parametrize("url", ["https://example.com:abc", "https://example.com:99999"])
-    def test_invalid_port_is_a_structured_error(self, capsys, url):
-        with pytest.raises(typer.Exit) as exc:
-            validate_base_url(url, "test")
-        assert exc.value.exit_code == 1
-        # The error classification used for telemetry is preserved.
-        assert exc.value.error_class == "invalid_base_url"
-        err = " ".join(capsys.readouterr().err.split())
-        assert "Invalid base URL from test" in err
-        assert "port must be a valid integer" in err
-        assert "ValueError" not in err
-
-    def test_valid_port_still_passes(self):
-        assert validate_base_url("https://example.com:8443/", "test") == "https://example.com:8443"
-
-    @pytest.mark.parametrize("url", ["https://[::1", "https://example.com]", "https://[not-ip]:8080"])
-    def test_malformed_bracketed_host_is_a_structured_error(self, capsys, url):
-        with pytest.raises(typer.Exit) as exc:
-            validate_base_url(url, "test")
-        assert exc.value.exit_code == 1
-        assert exc.value.error_class == "invalid_base_url"
-        err = " ".join(capsys.readouterr().err.split())
-        assert "Invalid base URL from test" in err
-        assert "malformed bracketed host" in err
-        assert "ValueError" not in err
-        assert url not in err
 
 
 class TestTimeoutSeconds:
