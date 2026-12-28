@@ -6,6 +6,10 @@
 
 - **`HYDRADB_ACL` sets the default `--acl` for reads.** `query`, `list`, `inspect`, `relations`, `subgraph` and their deprecated aliases take their principals from it, separated by commas or spaces, when `--acl` is omitted. `--acl` on the command line wins. A variable that is set but blank is an error, so a script that fails to fill it does not read with no filter; unset it to read everything the API key can reach. `doctor`, `whoami` and `config show` print the value in use, and their `-o json` output has new `acl` and `acl_source` keys. It does not apply to writes or to `graph query`.
 
+### Changed
+
+- **With no API key, the CLI prints a setup choice, hosted first.** Each command that needs a key prints two options with exact commands. `doctor` prints them too, and `doctor -o json` adds them as `next_steps`. Option 1 is hosted HydraDB. With no account, `npx -y @hydradb/setup@latest init -y --agent generic --claimable --email <address>` makes a claimable database for the person with that address. It is deleted after 3 days if they do not claim it. With an account, get a key at https://dashboard.hydradb.com/keys. Then run `hydradb login --api-key <key> --database <database>`, because the CLI does not read the env file that setup writes. Option 2 is local dev mode with SelfGraph (`pip install "selfgraph[mcp,kuzu]" && selfgraph install`). On a fresh install, `query`, `list`, `ingest` and `verify` print this choice before the database error. Nothing changes when a key is set.
+
 ### Removed
 
 - **`connectors rotate-credentials` is gone.** The API refuses this call for an API key, so the command could not work, and `hydradb-sdk` 2.1.11 no longer has the method. To change the credentials of a connector, reconnect it in the [dashboard](https://dashboard.hydradb.com).

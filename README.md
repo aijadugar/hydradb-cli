@@ -209,11 +209,12 @@ The CLI keeps its config and API key in `~/.hydradb/`. The uninstall does not re
 Run this in your project's folder:
 
 ```bash
-npx -y @hydradb/setup@latest init -y --agent generic --claimable
+npx -y @hydradb/setup@latest init -y --agent generic --claimable --email <address>
 ```
 
-It creates a claimable database and writes `HYDRADB_API_KEY` and `HYDRADB_DATABASE` to the project's env file. Use
-those two values below. Claim the database later to keep it.
+Use your own email address: only you can claim the database. The command creates a claimable database and writes
+`HYDRADB_API_KEY` and `HYDRADB_DATABASE` to the project's env file. Use those two values below. Claim the database
+within 3 days to keep it. After that it is deleted.
 
 ### With a key
 
