@@ -947,6 +947,7 @@ def test_load_reads_the_file_as_utf8_not_the_locale_encoding(tmp_path):
     [
         (200, {"text": "<html>captive portal</html>", "headers": {"content-type": "text/html"}}),
         (301, {"headers": {"Location": "https://elsewhere.example/login"}}),
+        (304, {}),
     ],
     ids=["html-200", "redirect-301", "not-modified-304"],
 )
