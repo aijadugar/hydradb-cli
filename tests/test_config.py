@@ -609,6 +609,18 @@ class TestValidateBaseUrlPort:
     def test_valid_port_still_passes(self):
         assert validate_base_url("https://example.com:8443/", "test") == "https://example.com:8443"
 
+    @pytest.mark.parametrize("url", ["https://[::1", "https://example.com]", "https://[not-ip]:8080"])
+    def test_malformed_bracketed_host_is_a_structured_error(self, capsys, url):
+        with pytest.raises(typer.Exit) as exc:
+            validate_base_url(url, "test")
+        assert exc.value.exit_code == 1
+        assert exc.value.error_class == "invalid_base_url"
+        err = " ".join(capsys.readouterr().err.split())
+        assert "Invalid base URL from test" in err
+        assert "malformed bracketed host" in err
+        assert "ValueError" not in err
+        assert url not in err
+
 
 class TestTimeoutSeconds:
     def test_defaults_to_sixty_seconds(self, monkeypatch):

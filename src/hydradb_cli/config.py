@@ -138,7 +138,14 @@ def validate_base_url(url: str, source: str) -> str:
         )
         raise AssertionError("print_error exits")
 
-    parsed = urlsplit(url)
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        print_error(
+            f"Invalid base URL from {source}: malformed bracketed host.",
+            error_class="invalid_base_url",
+        )
+        raise AssertionError("print_error exits") from None
 
     # Check scheme
     scheme = parsed.scheme.lower()
