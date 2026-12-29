@@ -24,6 +24,7 @@ from hydradb_cli.utils.common import (
     base_url_label,
     format_acl,
     mask_api_key,
+    no_api_key_message,
     read_stdin_safe,
     read_stdin_to_eof,
     resolve_scope_flags,
@@ -406,6 +407,8 @@ def doctor() -> None:
         if safe.get("api_key"):
             safe["api_key"] = mask_api_key(api_key)
         safe["reachable"] = reachable
+        if not api_key:
+            safe["next_steps"] = no_api_key_message()
         print_json(safe)
         if reachable is False:
             print_error(f"Health check failed: {detail}")
@@ -440,6 +443,8 @@ def doctor() -> None:
     console.print(
         Panel(make_kv_table(pairs), title="[bold cyan]/// Doctor[/bold cyan]", border_style="cyan", padding=(0, 1))
     )
+    if not api_key:
+        console.print(escape(no_api_key_message()))
     # A failed check must fail the command, so scripts and CI do not read a broken setup as healthy.
     if reachable is False:
         print_error(f"Health check failed: {detail}")
