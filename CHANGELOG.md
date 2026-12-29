@@ -21,6 +21,7 @@
 
 - **With no API key, the CLI prints a setup choice, hosted first.** Each command that needs a key prints two options with exact commands. `doctor` prints them too, and `doctor -o json` adds them as `next_steps`. Option 1 is hosted HydraDB. With no account, `npx -y @hydradb/setup@latest init -y --agent generic --claimable --email <address>` makes a claimable database for the person with that address. It is deleted after 3 days if they do not claim it. With an account, get a key at https://dashboard.hydradb.com/keys. Then run `hydradb login --api-key <key> --database <database>`, because the CLI does not read the env file that setup writes. A person can leave out `--api-key` and type the key at a hidden prompt, so it does not go into the shell history. Option 2 is local dev mode with SelfGraph (`pip install "selfgraph[mcp,kuzu]" && selfgraph install`). On a fresh install, `query`, `list`, `ingest` and `verify` print this choice before the database error. Nothing changes when a key is set.
 
+
 ### Removed
 
 - **`connectors rotate-credentials` is gone.** The API refuses this call for an API key, so the command could not work, and `hydradb-sdk` 2.1.11 no longer has the method. To change the credentials of a connector, reconnect it in the [dashboard](https://dashboard.hydradb.com).
@@ -97,8 +98,6 @@
 - `HYDRADB_TIMEOUT_SECONDS` sets how long one request waits for the API before the command fails. The default is 60 seconds, and the MCP server reads the same name.
 
 ## Unreleased
-
-## 0.3.0 - 2026-12-29
 
 ### Fixed
 
