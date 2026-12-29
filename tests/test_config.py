@@ -477,7 +477,6 @@ class TestInsecureHttpEscapeHatch:
         assert get_full_config()["base_url_insecure"] is True
         capsys.readouterr()
 
-
 class TestMaskApiKey:
     """``mask_api_key`` is what stands between the key and a screenshot."""
 
