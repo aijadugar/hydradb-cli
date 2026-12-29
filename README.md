@@ -130,10 +130,10 @@ On Debian and Ubuntu, `~/.profile` adds `~/.local/bin` when it exists, so a new 
 
 #### Install a specific version
 
-Set the variable for `bash`, not for `curl`. A leading `v` is accepted (`0.2.5` or `v0.2.5`):
+Set the variable for `bash`, not for `curl`. A leading `v` is accepted (`0.3.0` or `v0.3.0`):
 
 ```bash
-curl -fsSL https://cli.hydradb.com/install | HYDRADB_CLI_VERSION=0.2.5 bash
+curl -fsSL https://cli.hydradb.com/install | HYDRADB_CLI_VERSION=0.3.0 bash
 ```
 
 Force reinstall:
@@ -145,10 +145,10 @@ curl -fsSL https://cli.hydradb.com/install | HYDRADB_CLI_FORCE=1 bash
 ### From a GitHub release
 
 ```bash
-pipx install https://github.com/hydra-db/hydradb-cli/releases/download/v0.2.5/hydradb_cli-0.2.5-py3-none-any.whl
+pipx install https://github.com/hydra-db/hydradb-cli/releases/download/v0.3.0/hydradb_cli-0.3.0-py3-none-any.whl
 ```
 
-This is the latest release, 0.2.5. For a newer one, see [Releases](https://github.com/hydra-db/hydradb-cli/releases/latest).
+This is the latest release, 0.3.0. For a newer one, see [Releases](https://github.com/hydra-db/hydradb-cli/releases/latest).
 
 > **Note:** PyPI releases are paused. `pip install hydradb-cli` still resolves the older `0.1.0`, so use
 > the curl installer or the release wheel above to get the current version.
@@ -171,7 +171,7 @@ pip install -e ".[dev]"
 
 ```bash
 hydradb --version
-# /// hydradb-cli 0.2.5
+# /// hydradb-cli 0.3.0
 ```
 
 If your shell cannot find `hydradb`, see [Linux `PATH`](#linux-path) or [macOS](#macos).
@@ -209,11 +209,12 @@ The CLI keeps its config and API key in `~/.hydradb/`. The uninstall does not re
 Run this in your project's folder:
 
 ```bash
-npx -y @hydradb/setup@latest init -y --agent generic --claimable
+npx -y @hydradb/setup@latest init -y --agent generic --claimable --email <address>
 ```
 
-It creates a claimable database and writes `HYDRADB_API_KEY` and `HYDRADB_DATABASE` to the project's env file. Use
-those two values below. Claim the database later to keep it.
+Use your own email address: only you can claim the database. The command creates a claimable database and writes
+`HYDRADB_API_KEY` and `HYDRADB_DATABASE` to the project's env file. Use those two values below. Claim the database
+within 3 days to keep it. After that it is deleted.
 
 ### With a key
 
