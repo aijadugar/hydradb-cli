@@ -1186,6 +1186,50 @@ class TestFileIngest:
         assert result.exit_code == 0, result.output
         assert {r["status"] for r in json.loads(result.stdout)["results"]} == {"queued"}
 
+    @pytest.mark.parametrize(
+        "response",
+        [
+            {"success": False, "failed_count": 1},
+            {"failed_count": 1},
+        ],
+    )
+    def test_an_answer_without_results_that_reports_failure_fails_the_file(self, tmp_path, monkeypatch, response):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "notes.txt").write_text("notes")
+        _auth()
+        w = MagicMock()
+        w.context.list.return_value = {"sources": []}
+        w.context.ingest.return_value = response
+        with _patch_wrapper(w):
+            result = runner.invoke(app, ["-o", "json", "ingest", "notes.txt"])
+        assert result.exit_code == 1
+        body = json.loads(result.stdout)
+        assert (body["success_count"], body["failed_count"], body["skipped_count"]) == (0, 1, 0)
+        row = body["results"][0]
+        assert row["status"] == "failed"
+        assert row["id"] is None
+        assert row["error"]
+
+    def test_an_answer_with_results_keeps_the_per_file_result(self, tmp_path, monkeypatch):
+        from hydradb_cli.commands._impl import file_source_id
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "notes.txt").write_text("notes")
+        _auth()
+        w = MagicMock()
+        w.context.list.return_value = {"sources": []}
+        w.context.ingest.return_value = {
+            "success": False,
+            "failed_count": 1,
+            "results": [{"id": file_source_id("notes.txt"), "status": "queued"}],
+        }
+        with _patch_wrapper(w):
+            result = runner.invoke(app, ["-o", "json", "ingest", "notes.txt"])
+        assert result.exit_code == 0, result.output
+        row = json.loads(result.stdout)["results"][0]
+        assert row["status"] == "queued"
+        assert row["id"] == file_source_id("notes.txt")
+
     def test_root_without_files_is_refused(self):
         _auth()
         with _patch_wrapper(_wrapper()):
