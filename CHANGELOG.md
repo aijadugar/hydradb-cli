@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **`database delete-collection` no longer reports a deletion the API did not confirm.** It printed `✓ Collection <name> in database <db> scheduled for deletion.` and exited 0 for any 2xx, including an empty answer, `{"success": false}`, `{"error": …}`, a `status` other than `deletion_scheduled` and a non-object answer. It now uses the same check as `database delete`: the exact status `deletion_scheduled` for a scheduled cleanup, a known terminal status (`deleted`, `dropped`, `done`, `completed`) for a completed one, or a bare `success: true` with no status. Anything else exits 1 with an error saying nothing is confirmed deleted and to check `hydradb database collections`.
+
 ## 0.3.0 - 2026-12-29
 
 ### Added
