@@ -3251,6 +3251,159 @@ def test_delete_collection_reports_async_cleanup():
     assert "background" in out
 
 
+class TestDeleteCollectionRequiresConfirmation:
+    """A 2xx is not a deletion: the API can answer with an empty data payload.
+
+    ``database delete-collection`` reports a deletion only on an explicit
+    answer, using the same check as ``database delete``: the exact status
+    ``deletion_scheduled`` for a scheduled cleanup, a known terminal status, or
+    a bare ``success: true`` with no status. Anything else exits 1.
+    """
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            {},
+            {"success": False},
+            {"error": "failed"},
+            {"status": "pending"},
+            ["unexpected"],
+            {"message": "accepted"},
+            {"status": "not_scheduled"},
+            {"status": "unscheduled"},
+            {"status": "unknown"},
+            {"success": True, "status": "pending"},
+            {"success": True, "status": "pending", "message": "accepted"},
+            {"success": False, "status": "deletion_scheduled"},
+            {"status": "deletion_scheduled\n"},
+            {"status": "Deletion_Scheduled"},
+        ],
+        ids=[
+            "empty",
+            "success-false",
+            "error",
+            "pending",
+            "non-dict",
+            "message-only",
+            "not-scheduled",
+            "unscheduled",
+            "unknown-status",
+            "success-pending",
+            "success-pending-message",
+            "success-false-scheduled",
+            "status-trailing-newline",
+            "status-wrong-case",
+        ],
+    )
+    def test_an_answer_without_a_confirmation_exits_1(self, answer):
+        _auth()
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": answer})):
+            result = runner.invoke(app, ["database", "delete-collection", "team_docs", "--yes"], env=_WIDE)
+        assert result.exit_code == 1
+        assert "did not confirm" in result.stderr
+        assert "scheduled" not in result.stdout.lower()
+        assert "deleted" not in result.stdout.lower()
+
+    @pytest.mark.parametrize("status", ["pending", "not_scheduled", "unscheduled", "unknown"])
+    def test_an_unconfirmed_status_is_surfaced_and_not_called_scheduled(self, status):
+        _auth()
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": {"status": status}})):
+            result = runner.invoke(app, ["database", "delete-collection", "team_docs", "--yes"], env=_WIDE)
+        assert result.exit_code == 1
+        assert status in result.stderr
+        assert "scheduled for deletion" not in result.stdout.lower()
+
+    def test_the_error_names_the_collection_and_database(self):
+        _auth()
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": {"status": "pending"}})):
+            result = runner.invoke(app, ["database", "delete-collection", "team_docs", "--yes"], env=_WIDE)
+        assert result.exit_code == 1
+        assert "team_docs" in result.stderr
+        assert "t1" in result.stderr
+
+    def test_the_recorded_scheduled_answer_is_reported_as_scheduled(self):
+        _auth()
+        # The shape the API answers a collection delete with: asynchronous
+        # cleanup, so say that rather than claiming a completion we cannot see.
+        answer = {"status": "deletion_scheduled"}
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": answer})):
+            result = runner.invoke(app, ["database", "delete-collection", "team_docs", "--yes"], env=_WIDE)
+        assert result.exit_code == 0, result.output
+        assert "scheduled for deletion" in result.stdout
+        assert "Cleanup runs in the background." in result.stdout
+        assert "did not confirm" not in result.stderr
+
+    def test_the_exact_scheduled_status_with_success_is_scheduled(self):
+        _auth()
+        answer = {"success": True, "status": "deletion_scheduled", "message": "Collection deregistered."}
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": answer})):
+            result = runner.invoke(app, ["database", "delete-collection", "team_docs", "--yes"], env=_WIDE)
+        assert result.exit_code == 0, result.output
+        assert "scheduled for deletion" in result.stdout
+        assert "deleted" not in result.stdout.lower()
+
+    def test_explicit_success_without_a_status_confirms_deletion(self):
+        _auth()
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": {"success": True}})):
+            result = runner.invoke(app, ["database", "delete-collection", "team_docs", "--yes"], env=_WIDE)
+        assert result.exit_code == 0, result.output
+        assert "deleted." in result.stdout
+        assert "scheduled" not in result.stdout.lower()
+
+    @pytest.mark.parametrize(
+        ("answer", "message"),
+        [
+            ({"success": True}, "deleted."),
+            ({"status": "deletion_scheduled"}, "scheduled for deletion"),
+        ],
+    )
+    def test_success_message_escapes_collection_and_database_names(self, answer, message):
+        _auth()
+        collection = "a[/bold]b"
+        database = "db[/bold]x"
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": answer})):
+            result = runner.invoke(
+                app,
+                ["database", "delete-collection", collection, "--database", database, "--yes"],
+                env=_WIDE,
+            )
+
+        assert result.exit_code == 0, result.output
+        output = _ANSI_RE.sub("", result.stdout)
+        assert collection in output
+        assert database in output
+        assert message in output
+
+    @pytest.mark.parametrize("status", ["deleted", "dropped", "done", "completed"])
+    def test_a_done_status_is_reported_as_deleted(self, status):
+        _auth()
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": {"status": status}})):
+            result = runner.invoke(app, ["database", "delete-collection", "team_docs", "--yes"], env=_WIDE)
+        assert result.exit_code == 0, result.output
+        assert "Collection team_docs in database t1 deleted." in result.stdout
+        assert "did not confirm" not in result.stderr
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            {},
+            {"success": False},
+            {"error": "failed"},
+            {"status": "pending"},
+            ["unexpected"],
+        ],
+        ids=["empty", "success-false", "error", "pending", "non-dict"],
+    )
+    def test_json_mode_keeps_an_unconfirmed_answer_off_stdout(self, answer):
+        _auth()
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": answer})):
+            result = runner.invoke(app, ["-o", "json", "database", "delete-collection", "team_docs", "--yes"])
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        payload = json.loads(result.stderr)
+        assert payload["success"] is False and "did not confirm" in payload["error"]
+
+
 class TestFeedbackCommand:
     """The public ``hydradb feedback`` surface.
 
