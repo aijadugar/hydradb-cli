@@ -1673,14 +1673,17 @@ def do_database_delete_collection(database: str | None, collection: str) -> None
 
     def fmt(_r: dict):
         if not scheduled:
-            return f"[green]✓[/green] Collection [bold]{collection}[/bold] in database [bold]{tid}[/bold] deleted."
+            return (
+                f"[green]✓[/green] Collection [bold]{escape(collection)}[/bold] in database "
+                f"[bold]{escape(tid)}[/bold] deleted."
+            )
         # Deletion is asynchronous: the API accepts and purges in the background.
         # Say that rather than reporting a completion we cannot observe — the
         # collection stays fenced (404) until every store is purged, and there
         # is no completion endpoint to poll.
         return (
-            f"[green]✓[/green] Collection [bold]{collection}[/bold] in database "
-            f"[bold]{tid}[/bold] scheduled for deletion.\n"
+            f"[green]✓[/green] Collection [bold]{escape(collection)}[/bold] in database "
+            f"[bold]{escape(tid)}[/bold] scheduled for deletion.\n"
             "[dim]Cleanup runs in the background. The collection rejects reads and writes "
             "until it finishes; re-run this command to retry a cleanup that failed.[/dim]"
         )

@@ -3052,6 +3052,30 @@ class TestDeleteCollectionRequiresConfirmation:
         assert "deleted." in result.stdout
         assert "scheduled" not in result.stdout.lower()
 
+    @pytest.mark.parametrize(
+        ("answer", "message"),
+        [
+            ({"success": True}, "deleted."),
+            ({"status": "deletion_scheduled"}, "scheduled for deletion"),
+        ],
+    )
+    def test_success_message_escapes_collection_and_database_names(self, answer, message):
+        _auth()
+        collection = "a[/bold]b"
+        database = "db[/bold]x"
+        with _patch_wrapper(_wrapper(**{"databases.delete_collection": answer})):
+            result = runner.invoke(
+                app,
+                ["database", "delete-collection", collection, "--database", database, "--yes"],
+                env=_WIDE,
+            )
+
+        assert result.exit_code == 0, result.output
+        output = _ANSI_RE.sub("", result.stdout)
+        assert collection in output
+        assert database in output
+        assert message in output
+
     @pytest.mark.parametrize("status", ["deleted", "dropped", "done", "completed"])
     def test_a_done_status_is_reported_as_deleted(self, status):
         _auth()
