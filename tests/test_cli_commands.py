@@ -1186,6 +1186,77 @@ class TestFileIngest:
         assert result.exit_code == 0, result.output
         assert {r["status"] for r in json.loads(result.stdout)["results"]} == {"queued"}
 
+    @pytest.mark.parametrize(
+        "response",
+        [
+            {"success": False, "failed_count": 1},
+            {"failed_count": 1},
+        ],
+    )
+    def test_an_answer_without_results_that_reports_failure_fails_the_file(self, tmp_path, monkeypatch, response):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "notes.txt").write_text("notes")
+        _auth()
+        w = MagicMock()
+        w.context.list.return_value = {"sources": []}
+        w.context.ingest.return_value = response
+        with _patch_wrapper(w):
+            result = runner.invoke(app, ["-o", "json", "ingest", "notes.txt"])
+        assert result.exit_code == 1
+        body = json.loads(result.stdout)
+        assert (body["success_count"], body["failed_count"], body["skipped_count"]) == (0, 1, 0)
+        row = body["results"][0]
+        assert row["status"] == "failed"
+        assert row["id"] is None
+        assert row["error"]
+
+    def test_an_http_failure_answer_fails_the_file_through_the_real_client(self, tmp_path, monkeypatch):
+        """The real HydraDB client sees the HTTP body; nothing above it is mocked."""
+        import httpx
+        from hydra_db import HydraDB as SdkHydraDB
+
+        from hydradb_cli.hydra import HydraDB
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "notes.txt").write_text("notes")
+        _auth()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if "ingest" in request.url.path:
+                return httpx.Response(200, json={"success": False, "failed_count": 1})
+            return httpx.Response(200, json={"success": True, "data": {"sources": []}, "meta": {}})
+
+        w = HydraDB(token="x", base_url="http://test.local", database="db_test", collection="col_test")
+        w._sdk = SdkHydraDB(
+            token="x", base_url="http://test.local", httpx_client=httpx.Client(transport=httpx.MockTransport(handler))
+        )
+        with _patch_wrapper(w):
+            result = runner.invoke(app, ["-o", "json", "ingest", "notes.txt"])
+        assert result.exit_code == 1, result.output
+        body = json.loads(result.stdout)
+        assert (body["success_count"], body["failed_count"]) == (0, 1)
+        assert body["results"][0]["status"] == "failed"
+
+    def test_an_answer_with_results_keeps_the_per_file_result(self, tmp_path, monkeypatch):
+        from hydradb_cli.commands._impl import file_source_id
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "notes.txt").write_text("notes")
+        _auth()
+        w = MagicMock()
+        w.context.list.return_value = {"sources": []}
+        w.context.ingest.return_value = {
+            "success": False,
+            "failed_count": 1,
+            "results": [{"id": file_source_id("notes.txt"), "status": "queued"}],
+        }
+        with _patch_wrapper(w):
+            result = runner.invoke(app, ["-o", "json", "ingest", "notes.txt"])
+        assert result.exit_code == 0, result.output
+        row = json.loads(result.stdout)["results"][0]
+        assert row["status"] == "queued"
+        assert row["id"] == file_source_id("notes.txt")
+
     def test_root_without_files_is_refused(self):
         _auth()
         with _patch_wrapper(_wrapper()):
