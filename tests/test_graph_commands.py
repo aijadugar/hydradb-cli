@@ -952,7 +952,7 @@ def test_load_reads_the_file_as_utf8_not_the_locale_encoding(tmp_path):
     ids=["html-200", "redirect-301", "not-modified-304"],
 )
 def test_load_does_not_count_a_batch_the_server_did_not_accept(tmp_path, monkeypatch, status, kwargs):
-    """A proxy's HTML page or a 3xx is not a loaded batch.
+    """A proxy's HTML page or a 3xx response is not a loaded batch.
 
     The load counted every batch the request did not raise on, so a captive
     portal answering 200 (or an empty 301) reported every row as ingested while
