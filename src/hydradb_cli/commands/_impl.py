@@ -816,8 +816,20 @@ def _upload_batch(
             return
 
     if not (isinstance(result, dict) and isinstance(result.get("results"), list)):
-        # A 2xx answer with no per-file results: the API took the request and
-        # names no file it refused, as a one-file upload was read before.
+        # An explicit failure without per-file results rejects the whole batch.
+        # Do not guess which files were accepted or use the queued fallback.
+        if isinstance(result, dict) and (
+            result.get("success") is False or _positive_count(result.get("failed_count", 0))
+        ):
+            for row, _, _ in sent:
+                row.update(
+                    status="failed",
+                    error="the API reported a failed upload without per-file results",
+                    error_code=None,
+                )
+            return
+        # A neutral 2xx answer with no per-file results: the API took the request
+        # and names no file it refused, as a one-file upload was read before.
         for row, _, _ in sent:
             row.setdefault("status", "queued")
         return

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **File ingest no longer treats an explicit API failure as queued.** When a response has no `results` list but reports `success: false` or a positive `failed_count`, the files in that batch are marked failed and the command exits 1 instead of reporting success. Responses with per-file `results` retain their existing handling.
+
 ## 0.3.0 - 2026-12-29
 
 ### Added
