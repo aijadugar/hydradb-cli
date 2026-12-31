@@ -543,7 +543,14 @@ class _Context(_Resource):
             extra_body=extra,
             **named,
         )
-        return _unwrap(resp)
+        data = _unwrap(resp)
+        # `_unwrap` keeps only `.data`, but a failed ingest reports `success` and
+        # `failed_count` beside it. Keep them, or the CLI reads the answer as
+        # neutral and marks the file queued.
+        failed_count = getattr(resp, "failed_count", None) or 0
+        if isinstance(data, dict) and _is_envelope(resp) and (resp.success is False or failed_count):
+            data.update(success=resp.success, failed_count=failed_count)
+        return data
 
     def update(
         self,
