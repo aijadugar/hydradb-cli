@@ -1651,14 +1651,51 @@ def do_database_delete_collection(database: str | None, collection: str) -> None
         lambda: wrapper.databases.delete_collection(database=tid, collection=collection),
     )
 
+    # A 2xx does not confirm a delete: `_unwrap_payload` turns a null data
+    # payload into {} and an unparseable 2xx body passes through as-is. Only an
+    # explicit answer is reported as a deletion, the same check `database
+    # delete` makes.
+    if not isinstance(result, dict) or not result or result.get("success") is False or result.get("error") is not None:
+        print_error(
+            f"HydraDB did not confirm the delete of collection '{collection}' in database '{tid}'. "
+            "Nothing is confirmed deleted; check with `hydradb database collections`."
+        )
+
+    status = result.get("status")
+    # Deletion is asynchronous: the API schedules the purge and answers before
+    # it runs (status "deletion_scheduled"). Matched exactly so `not_scheduled`
+    # or `unscheduled` cannot read as scheduled.
+    scheduled = isinstance(status, str) and status == _SCHEDULED_DELETE_STATUS
+    if scheduled:
+        completed = False
+    elif isinstance(status, str) and status in _COMPLETED_DELETE_STATUSES:
+        completed = True
+    elif status is None or status == "":
+        completed = result.get("success") is True
+    else:
+        # A status that we do not recognise is never folded into success:
+        # `{"success": true, "status": "pending"}` is unfinished, not deleted.
+        completed = False
+    if not scheduled and not completed:
+        detail = f" (status: {status})" if status not in (None, "") else ""
+        print_error(
+            f"HydraDB did not confirm the delete of collection '{collection}' in database '{tid}'{detail}. "
+            "Nothing is confirmed deleted; check with `hydradb database collections`."
+        )
+
     def fmt(_r: dict):
+        if not scheduled:
+            return (
+                f"[green]✓[/green] Collection [bold]{escape(collection)}[/bold] in database "
+                f"[bold]{escape(tid)}[/bold] deleted."
+            )
         # Deletion is asynchronous: the API accepts and purges in the background.
         # Say that rather than reporting a completion we cannot observe — the
         # collection stays fenced (404) until every store is purged, and there
         # is no completion endpoint to poll.
         return (
-            f"[green]✓[/green] Collection [bold]{collection}[/bold] in database "
-            f"[bold]{tid}[/bold] scheduled for deletion.\n"
+            f"[green]✓[/green] Collection [bold]{escape(collection)}[/bold] in database "
+            f"[bold]{escape(tid)}[/bold] scheduled for deletion.\n"
             "[dim]Cleanup runs in the background. The collection rejects reads and writes "
             "until it finishes; re-run this command to retry a cleanup that failed.[/dim]"
         )
