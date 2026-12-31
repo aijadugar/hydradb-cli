@@ -10,6 +10,7 @@
 ### Fixed
 
 - **The config file is read as UTF-8 rather than the machine's locale encoding.** The CLI writes it as UTF-8, so on a machine whose locale is cp1252 (Windows by default) a non-ASCII database or collection name came back as mojibake, and a file that is not UTF-8 at all was accepted instead of reported as unreadable.
+- **File ingest no longer treats an explicit API failure as queued.** When a response has no `results` list but reports `success: false` or a positive `failed_count`, the files in that batch are marked failed and the command exits 1 instead of reporting success. Responses with per-file `results` retain their existing handling.
 
 ## 0.3.0 - 2026-12-29
 
